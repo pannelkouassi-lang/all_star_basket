@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:math';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -29,18 +31,17 @@ class AllStarArcadeApp extends StatelessWidget {
   }
 }
 
-// --- DONNÉES DES JOUEURS (VIDÉO) ---
+// --- DONNÉES DES JOUEURS (AVEC SPRITES) ---
 
 class PlayerData {
   final String name;
   final String shortName;
   final String number;
-  final String team; // "OLD SCHOOL" ou "NEW SCHOOL"
+  final String team;
+  final String assetPath;
   final Color jerseyColor;
   final Color accentColor;
-  final Color skinColor;
   final double heightScale;
-  final double armReachScale;
   final double speed;
   final String signatureMove;
 
@@ -49,12 +50,11 @@ class PlayerData {
     required this.shortName,
     required this.number,
     required this.team,
+    required this.assetPath,
     required this.jerseyColor,
     required this.accentColor,
-    required this.skinColor,
     this.heightScale = 1.0,
-    this.armReachScale = 1.0,
-    this.speed = 240.0,
+    this.speed = 250.0,
     required this.signatureMove,
   });
 }
@@ -65,11 +65,11 @@ const List<PlayerData> oldSchoolRoster = [
     shortName: 'JORDAN',
     number: '23',
     team: 'OLD SCHOOL',
+    assetPath: 'assets/images/jordan.png',
     jerseyColor: Color(0xFFCE1141),
     accentColor: Colors.black,
-    skinColor: Color(0xFF8D5524),
-    heightScale: 1.02,
-    speed: 265,
+    heightScale: 1.03,
+    speed: 270,
     signatureMove: 'FADEAWAY CLUTCH',
   ),
   PlayerData(
@@ -77,11 +77,11 @@ const List<PlayerData> oldSchoolRoster = [
     shortName: 'KOBE',
     number: '24',
     team: 'OLD SCHOOL',
+    assetPath: 'assets/images/kobe.png',
     jerseyColor: Color(0xFFFDB927),
     accentColor: Color(0xFF552583),
-    skinColor: Color(0xFF9C6644),
     heightScale: 1.02,
-    speed: 260,
+    speed: 265,
     signatureMove: 'DUNK ENFLAMMÉ',
   ),
   PlayerData(
@@ -89,12 +89,11 @@ const List<PlayerData> oldSchoolRoster = [
     shortName: 'SHAQ',
     number: '32',
     team: 'OLD SCHOOL',
+    assetPath: 'assets/images/shaq.png',
     jerseyColor: Color(0xFF98002E),
     accentColor: Colors.black,
-    skinColor: Color(0xFF6B3E26),
     heightScale: 1.15,
-    armReachScale: 1.15,
-    speed: 215,
+    speed: 220,
     signatureMove: 'POWER SLAM',
   ),
   PlayerData(
@@ -102,11 +101,11 @@ const List<PlayerData> oldSchoolRoster = [
     shortName: 'LEBRON',
     number: '23',
     team: 'OLD SCHOOL',
+    assetPath: 'assets/images/lebron.png',
     jerseyColor: Color(0xFFF5F5F5),
     accentColor: Color(0xFF860038),
-    skinColor: Color(0xFF7D4E2D),
     heightScale: 1.08,
-    speed: 255,
+    speed: 260,
     signatureMove: 'DRIVE EXPLOSIF',
   ),
 ];
@@ -117,11 +116,11 @@ const List<PlayerData> newSchoolRoster = [
     shortName: 'MORANT',
     number: '13',
     team: 'NEW SCHOOL',
+    assetPath: 'assets/images/morant.png',
     jerseyColor: Color(0xFF5D76A9),
     accentColor: Color(0xFF12173F),
-    skinColor: Color(0xFF8C583A),
-    heightScale: 0.96,
-    speed: 280,
+    heightScale: 0.98,
+    speed: 285,
     signatureMove: 'DUNK ÉCLAIR',
   ),
   PlayerData(
@@ -129,11 +128,10 @@ const List<PlayerData> newSchoolRoster = [
     shortName: 'WEMBY',
     number: '1',
     team: 'NEW SCHOOL',
+    assetPath: 'assets/images/wemby.png',
     jerseyColor: Color(0xFF1F2421),
     accentColor: Color(0xFFC4CED4),
-    skinColor: Color(0xFF8D5E3C),
-    heightScale: 1.24,
-    armReachScale: 1.48,
+    heightScale: 1.25,
     speed: 235,
     signatureMove: 'CONTRE GÉANT',
   ),
@@ -142,11 +140,11 @@ const List<PlayerData> newSchoolRoster = [
     shortName: 'CURRY',
     number: '30',
     team: 'NEW SCHOOL',
+    assetPath: 'assets/images/curry.png',
     jerseyColor: Color(0xFF1D428A),
     accentColor: Color(0xFFFFC72C),
-    skinColor: Color(0xFFC68642),
-    heightScale: 0.95,
-    speed: 265,
+    heightScale: 0.96,
+    speed: 270,
     signatureMove: '3PT CLUTCH',
   ),
   PlayerData(
@@ -154,11 +152,11 @@ const List<PlayerData> newSchoolRoster = [
     shortName: 'EDWARDS',
     number: '5',
     team: 'NEW SCHOOL',
+    assetPath: 'assets/images/edwards.png',
     jerseyColor: Color(0xFF0C2340),
     accentColor: Color(0xFF78BE20),
-    skinColor: Color(0xFF734222),
-    heightScale: 1.0,
-    speed: 270,
+    heightScale: 1.01,
+    speed: 275,
     signatureMove: 'CROSSOVER ATOMIQUE',
   ),
 ];
@@ -204,12 +202,15 @@ class _GameScreenState extends State<GameScreen>
   Duration _lastElapsed = Duration.zero;
   final Random _rng = Random();
 
+  // Sprites chargés en mémoire
+  final Map<String, ui.Image> _sprites = {};
+
   // Sélection
-  int _selectedOldIdx = 0; // Jordan par défaut
-  int _selectedNewIdx = 1; // Wemby par défaut
+  int _selectedOldIdx = 0;
+  int _selectedNewIdx = 1;
   GameState _state = GameState.menu;
 
-  // Scores & Chrono (Money Time comme dans la vidéo : 105 - 103)
+  // Scores & Chrono (Money Time : 105 - 103)
   int _scoreOld = 105;
   int _scoreNew = 103;
   double _timeLeft = 45.0;
@@ -229,7 +230,7 @@ class _GameScreenState extends State<GameScreen>
   double _p1X = 290, _p1Y = 340, _p1Z = 0, _p1Vz = 0;
   bool _p1FacingRight = true;
   double _p1Stun = 0, _p1DribbleCd = 0, _p1AnimPhase = 0;
-  double _p1Fire = 35.0; // Jauge 0..100
+  double _p1Fire = 35.0;
   bool get _p1OnFire => _p1Fire >= 100.0;
 
   // Joueur 2 (IA - New School)
@@ -242,7 +243,7 @@ class _GameScreenState extends State<GameScreen>
   // Ballon
   double _bX = 310, _bY = 300, _bZ = 20;
   double _bVx = 0, _bVy = 0, _bVz = 0;
-  int _ballOwner = 1; // 1 = P1, 2 = P2, 0 = libre / en vol
+  int _ballOwner = 1;
   bool _ballInShot = false;
   int _lastShooter = 0;
   double _shotValue = 2;
@@ -251,7 +252,7 @@ class _GameScreenState extends State<GameScreen>
   Offset _joyDelta = Offset.zero;
   Offset? _joyStart;
   bool _isChargingShot = false;
-  double _shotCharge = 0.0; // 0..1
+  double _shotCharge = 0.0;
 
   // Effets visuels
   final List<Particle> _particles = [];
@@ -261,7 +262,26 @@ class _GameScreenState extends State<GameScreen>
   @override
   void initState() {
     super.initState();
+    _loadAllSprites();
     _ticker = createTicker(_onTick)..start();
+  }
+
+  Future<void> _loadAllSprites() async {
+    final all = [...oldSchoolRoster, ...newSchoolRoster];
+    for (final p in all) {
+      try {
+        final data = await rootBundle.load(p.assetPath);
+        final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+        final frame = await codec.getNextFrame();
+        if (mounted) {
+          setState(() {
+            _sprites[p.assetPath] = frame.image;
+          });
+        }
+      } catch (_) {
+        // Ignore si une image manque encore
+      }
+    }
   }
 
   @override
@@ -271,6 +291,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _startGame() {
+    HapticFeedback.mediumImpact();
     setState(() {
       _scoreOld = 105;
       _scoreNew = 103;
@@ -310,7 +331,6 @@ class _GameScreenState extends State<GameScreen>
       _crowdPulse += dt * 4.2;
       _screenShake = max(0, _screenShake - dt * 28);
 
-      // Chrono
       _timeLeft -= dt;
       if (_timeLeft <= 0) {
         _timeLeft = 0;
@@ -318,7 +338,6 @@ class _GameScreenState extends State<GameScreen>
         return;
       }
 
-      // Cooldowns & stuns
       _p1Stun = max(0, _p1Stun - dt);
       _p2Stun = max(0, _p2Stun - dt);
       _p1DribbleCd = max(0, _p1DribbleCd - dt);
@@ -341,11 +360,11 @@ class _GameScreenState extends State<GameScreen>
       // Charge de tir
       if (_isChargingShot && _ballOwner == 1) {
         _shotCharge = (_shotCharge + dt * 1.45).clamp(0.0, 1.0);
-        _p1Z = sin(_shotCharge * pi) * 42.0;
+        _p1Z = sin(_shotCharge * pi) * 48.0;
         if (_shotCharge >= 1.0) _releaseShot();
       }
 
-      // Gravité P1 & P2
+      // Gravité
       if (!_isChargingShot) {
         _p1Z += _p1Vz * dt;
         _p1Vz -= 980 * dt;
@@ -361,13 +380,8 @@ class _GameScreenState extends State<GameScreen>
         _p2Vz = 0;
       }
 
-      // IA Joueur 2 (New School)
       _updateAI(dt);
-
-      // Physique du ballon
       _updateBall(dt);
-
-      // Particules & textes
       _updateParticles(dt);
     });
   }
@@ -380,7 +394,6 @@ class _GameScreenState extends State<GameScreen>
     double targetY = _p1Y;
 
     if (_ballOwner == 2) {
-      // Attaque vers le panier gauche
       targetX = hoopLeftX + 185;
       targetY = 315;
       final distToHoop = (_p2X - hoopLeftX).abs();
@@ -388,22 +401,20 @@ class _GameScreenState extends State<GameScreen>
         _shootBall(2, isThree: distToHoop > 250, quality: 0.72);
       }
     } else if (_ballOwner == 1) {
-      // Défense face à P1
       targetX = _p1X + 85;
       targetY = _p1Y;
       final dist = sqrt(pow(_p1X - _p2X, 2) + pow(_p1Y - _p2Y, 2));
       if (dist < 105 && _isChargingShot && _p2BlockCd <= 0 && _p2Z == 0) {
         _p2Vz = 430;
         _p2BlockCd = 1.6;
-        _addCallout('BLOCK?!', _p2X, _p2Y - 120, const Color(0xFF38BDF8));
+        _addCallout('BLOCK?!', _p2X, _p2Y - 140, const Color(0xFF38BDF8));
       } else if (dist < 62 && !_p1OnFire && _p2BlockCd <= 0 && _rng.nextDouble() < dt * 0.55) {
         _ballOwner = 2;
         _p2BlockCd = 1.8;
         _spawnBurst(_p2X, _p2Y - 30, Colors.white, 8, smoke: true);
-        _addCallout('STEAL!', _p2X, _p2Y - 95, const Color(0xFF60A5FA));
+        _addCallout('STEAL!', _p2X, _p2Y - 115, const Color(0xFF60A5FA));
       }
     } else {
-      // Poursuit le ballon libre
       targetX = _bX;
       targetY = _bY;
     }
@@ -427,13 +438,13 @@ class _GameScreenState extends State<GameScreen>
             ((_lastShooter == 1 && _p1OnFire) || (_lastShooter == 2 && _p2OnFire)));
 
     if (_ballOwner == 1) {
-      _bX = _p1X + (_p1FacingRight ? 26 : -26);
+      _bX = _p1X + (_p1FacingRight ? 34 : -34);
       _bY = _p1Y + 4;
-      _bZ = _p1Z + (_isChargingShot ? 68 : (sin(_p1AnimPhase * 2).abs() * 34 + 6));
+      _bZ = _p1Z + (_isChargingShot ? 88 : (sin(_p1AnimPhase * 2).abs() * 34 + 12));
     } else if (_ballOwner == 2) {
-      _bX = _p2X + (_p2FacingRight ? 26 : -26);
+      _bX = _p2X + (_p2FacingRight ? 34 : -34);
       _bY = _p2Y + 4;
-      _bZ = _p2Z + sin(_p2AnimPhase * 2).abs() * 34 + 6;
+      _bZ = _p2Z + sin(_p2AnimPhase * 2).abs() * 34 + 12;
     } else {
       _bX += _bVx * dt;
       _bY += _bVy * dt;
@@ -448,7 +459,6 @@ class _GameScreenState extends State<GameScreen>
         if (_bVz.abs() < 40) _ballInShot = false;
       }
 
-      // Vérification panier droit (P1 score)
       if (_ballInShot && _lastShooter == 1) {
         if ((_bX - hoopRightX).abs() < 28 &&
             (_bY - 315).abs() < 55 &&
@@ -456,7 +466,6 @@ class _GameScreenState extends State<GameScreen>
           _scoreBasket(1, _shotValue.toInt());
         }
       }
-      // Vérification panier gauche (P2 score)
       if (_ballInShot && _lastShooter == 2) {
         if ((_bX - hoopLeftX).abs() < 28 &&
             (_bY - 315).abs() < 55 &&
@@ -465,7 +474,6 @@ class _GameScreenState extends State<GameScreen>
         }
       }
 
-      // Rebond / récupération
       if (!_ballInShot && _bZ < 45) {
         final d1 = sqrt(pow(_p1X - _bX, 2) + pow(_p1Y - _bY, 2));
         final d2 = sqrt(pow(_p2X - _bX, 2) + pow(_p2Y - _bY, 2));
@@ -474,7 +482,6 @@ class _GameScreenState extends State<GameScreen>
       }
     }
 
-    // Traînée enflammée / vitesse
     _ballTrail.add(Offset(_bX, _bY - _bZ));
     if (_ballTrail.length > (anyFire ? 18 : 8)) _ballTrail.removeAt(0);
 
@@ -492,11 +499,12 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _scoreBasket(int team, int pts) {
+    HapticFeedback.heavyImpact();
     _ballInShot = false;
     _bVx = 0;
     _bVy = 0;
     _bVz = 0;
-    _screenShake = 12.0;
+    _screenShake = 14.0;
 
     if (team == 1) {
       _scoreOld += pts;
@@ -504,7 +512,7 @@ class _GameScreenState extends State<GameScreen>
       _ballOwner = 2;
       _p2X = 640;
       _p2Y = 340;
-      _spawnBurst(hoopRightX, hoopY, const Color(0xFFFF6D00), 22);
+      _spawnBurst(hoopRightX, hoopY, const Color(0xFFFF6D00), 26);
       _addCallout(
         pts == 3 ? 'ON FIRE +3!' : 'SWISH +2!',
         hoopRightX - 70,
@@ -517,39 +525,40 @@ class _GameScreenState extends State<GameScreen>
       _ballOwner = 1;
       _p1X = 320;
       _p1Y = 340;
-      _spawnBurst(hoopLeftX, hoopY, const Color(0xFF38BDF8), 18);
+      _spawnBurst(hoopLeftX, hoopY, const Color(0xFF38BDF8), 20);
       _addCallout('NEW SCHOOL +$pts', hoopLeftX + 70, hoopY - 50, const Color(0xFF38BDF8));
     }
   }
 
   void _triggerDribbleOrSteal() {
     if (_state != GameState.playing) return;
+    HapticFeedback.lightImpact();
     if (_ballOwner == 1 && _p1DribbleCd <= 0) {
       _p1DribbleCd = 0.75;
       _p1Fire = (_p1Fire + 15).clamp(0, 100);
-      _p1X = (_p1X + (_p1FacingRight ? 58 : -58)).clamp(120.0, courtW - 120.0);
-      _spawnBurst(_p1X, _p1Y + 10, Colors.white, 12, smoke: true);
+      _p1X = (_p1X + (_p1FacingRight ? 64 : -64)).clamp(120.0, courtW - 120.0);
+      _spawnBurst(_p1X, _p1Y + 10, Colors.white, 14, smoke: true);
 
       final dist = sqrt(pow(_p1X - _p2X, 2) + pow(_p1Y - _p2Y, 2));
-      if (dist < 165) {
-        _p2Stun = 1.35;
+      if (dist < 170) {
+        _p2Stun = 1.4;
         _p1Fire = (_p1Fire + 25).clamp(0, 100);
-        _screenShake = 8.0;
-        _spawnBurst(_p2X, _p2Y + 8, Colors.white, 18, smoke: true);
-        _addCallout('ANKLE BREAKER!', _p2X, _p2Y - 110, const Color(0xFFFF5E00));
+        _screenShake = 9.0;
+        _spawnBurst(_p2X, _p2Y + 8, Colors.white, 20, smoke: true);
+        _addCallout('ANKLE BREAKER!', _p2X, _p2Y - 135, const Color(0xFFFF5E00));
       } else {
-        _addCallout('CROSSOVER!', _p1X, _p1Y - 95, Colors.white);
+        _addCallout('CROSSOVER!', _p1X, _p1Y - 125, Colors.white);
       }
     } else if (_ballOwner == 2 && _p1DribbleCd <= 0) {
       _p1DribbleCd = 0.8;
       _p1Vz = 380;
       final dist = sqrt(pow(_p1X - _p2X, 2) + pow(_p1Y - _p2Y, 2));
-      if (dist < 110) {
+      if (dist < 115) {
         _ballOwner = 1;
         _p1Fire = (_p1Fire + 20).clamp(0, 100);
-        _screenShake = 6.0;
-        _spawnBurst(_p1X, _p1Y - 25, const Color(0xFFFFC300), 14);
-        _addCallout('STEAL!', _p1X, _p1Y - 105, const Color(0xFFFFD166));
+        _screenShake = 7.0;
+        _spawnBurst(_p1X, _p1Y - 25, const Color(0xFFFFC300), 16);
+        _addCallout('STEAL!', _p1X, _p1Y - 125, const Color(0xFFFFD166));
       }
     }
   }
@@ -560,7 +569,7 @@ class _GameScreenState extends State<GameScreen>
     if (_ballOwner != 1) return;
 
     final dist = (hoopRightX - _p1X).abs();
-    final isDunk = dist < 175 && _p1Z > 15;
+    final isDunk = dist < 180 && _p1Z > 15;
     final isThree = dist > 330;
     final sweetSpot = (1.0 - ((_shotCharge - 0.78).abs() * 2.2)).clamp(0.0, 1.0);
 
@@ -588,12 +597,16 @@ class _GameScreenState extends State<GameScreen>
       _addCallout(
         oldSchoolRoster[_selectedOldIdx].signatureMove,
         _p1X,
-        _p1Y - 125,
+        _p1Y - 145,
         const Color(0xFFFF5E00),
       );
     } else if (quality > 0.72) {
-      _addCallout('PERFECT!', shooter == 1 ? _p1X : _p2X, (shooter == 1 ? _p1Y : _p2Y) - 115,
-          const Color(0xFF4ADE80));
+      _addCallout(
+        'PERFECT!',
+        shooter == 1 ? _p1X : _p2X,
+        (shooter == 1 ? _p1Y : _p2Y) - 135,
+        const Color(0xFF4ADE80),
+      );
     }
   }
 
@@ -645,6 +658,8 @@ class _GameScreenState extends State<GameScreen>
               painter: CourtPainter(
                 p1: oldSchoolRoster[_selectedOldIdx],
                 p2: newSchoolRoster[_selectedNewIdx],
+                p1Sprite: _sprites[oldSchoolRoster[_selectedOldIdx].assetPath],
+                p2Sprite: _sprites[newSchoolRoster[_selectedNewIdx].assetPath],
                 p1X: _p1X,
                 p1Y: _p1Y,
                 p1Z: _p1Z,
@@ -662,7 +677,8 @@ class _GameScreenState extends State<GameScreen>
                 bX: _bX,
                 bY: _bY,
                 bZ: _bZ,
-                ballOnFire: _p1OnFire && _ballOwner == 1 || _p2OnFire && _ballOwner == 2,
+                ballInAir: _ballOwner == 0,
+                ballOnFire: (_p1OnFire && _ballOwner == 1) || (_p2OnFire && _ballOwner == 2),
                 scoreOld: _scoreOld,
                 scoreNew: _scoreNew,
                 timeLeft: _timeLeft,
@@ -672,25 +688,23 @@ class _GameScreenState extends State<GameScreen>
                 ballTrail: _ballTrail,
                 callouts: _callouts,
                 shotCharge: _isChargingShot ? _shotCharge : 0,
+                showScoreboard: _state != GameState.menu,
               ),
             ),
           ),
 
           // HUD & Contrôles tactiles en jeu
           if (_state == GameState.playing) ...[
-            // Jauge ON FIRE (haut gauche)
             Positioned(
               left: 16,
               top: 12,
               child: _buildFireBar('OLD SCHOOL', _p1Fire, const Color(0xFFFF5E00)),
             ),
-            // Jauge ON FIRE (haut droite)
             Positioned(
               right: 16,
               top: 12,
               child: _buildFireBar('NEW SCHOOL', _p2Fire, const Color(0xFF38BDF8)),
             ),
-            // Joystick virtuel (bas gauche)
             Positioned(
               left: 16,
               bottom: 16,
@@ -734,7 +748,6 @@ class _GameScreenState extends State<GameScreen>
                 ),
               ),
             ),
-            // Boutons d'action (bas droite)
             Positioned(
               right: 18,
               bottom: 18,
@@ -767,7 +780,7 @@ class _GameScreenState extends State<GameScreen>
             ),
           ],
 
-          // Menu de sélection (OLD SCHOOL vs NEW SCHOOL)
+          // Menu de sélection avec VRAIES ILLUSTRATIONS (corrigé sans chevauchement)
           if (_state == GameState.menu) _buildMenuOverlay(),
 
           // Fin de match
@@ -851,62 +864,140 @@ class _GameScreenState extends State<GameScreen>
   }
 
   Widget _buildMenuOverlay() {
+    final p1 = oldSchoolRoster[_selectedOldIdx];
+    final p2 = newSchoolRoster[_selectedNewIdx];
+
     return Container(
-      color: Colors.black.withOpacity(0.72),
-      child: Center(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'ALL-STAR GAME : THE FINAL SHOT',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w900,
-                  color: Color(0xFFFFD166),
-                  letterSpacing: 1.5,
-                  shadows: [Shadow(color: Color(0xFFFF5E00), offset: Offset(3, 3))],
-                ),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withOpacity(0.88),
+            Colors.black.withOpacity(0.72),
+            Colors.black.withOpacity(0.90),
+          ],
+        ),
+      ),
+      child: SafeArea(
+        child: Column(
+          children: [
+            const SizedBox(height: 8),
+            const Text(
+              'ALL-STAR GAME : THE FINAL SHOT',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+                color: Color(0xFFFFD166),
+                letterSpacing: 1.4,
+                shadows: [Shadow(color: Color(0xFFFF5E00), offset: Offset(2, 2))],
               ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: Row(
                 children: [
-                  _buildRosterColumn(
-                    title: 'OLD SCHOOL (VOUS)',
-                    roster: oldSchoolRoster,
-                    selected: _selectedOldIdx,
-                    accent: const Color(0xFFFF5E00),
-                    onSelect: (i) => setState(() => _selectedOldIdx = i),
+                  // Roster OLD SCHOOL
+                  Expanded(
+                    flex: 3,
+                    child: _buildRosterColumn(
+                      title: 'OLD SCHOOL (VOUS)',
+                      roster: oldSchoolRoster,
+                      selected: _selectedOldIdx,
+                      accent: const Color(0xFFFF5E00),
+                      onSelect: (i) => setState(() => _selectedOldIdx = i),
+                    ),
                   ),
-                  _buildRosterColumn(
-                    title: 'NEW SCHOOL (IA)',
-                    roster: newSchoolRoster,
-                    selected: _selectedNewIdx,
-                    accent: const Color(0xFF38BDF8),
-                    onSelect: (i) => setState(() => _selectedNewIdx = i),
+                  // Aperçu face-à-face des deux joueurs
+                  Expanded(
+                    flex: 4,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                child: Image.asset(
+                                  p1.assetPath,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, __, ___) => const Icon(
+                                    Icons.sports_basketball,
+                                    size: 64,
+                                    color: Color(0xFFFF5E00),
+                                  ),
+                                ),
+                              ),
+                              const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 6),
+                                child: Text(
+                                  'VS',
+                                  style: TextStyle(
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w900,
+                                    color: Colors.white,
+                                    fontStyle: FontStyle.italic,
+                                    shadows: [
+                                      Shadow(color: Color(0xFFFF5E00), offset: Offset(2, 2)),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Transform(
+                                  alignment: Alignment.center,
+                                  transform: Matrix4.identity()..scale(-1.0, 1.0, 1.0),
+                                  child: Image.asset(
+                                    p2.assetPath,
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (_, __, ___) => const Icon(
+                                      Icons.sports_basketball,
+                                      size: 64,
+                                      color: Color(0xFF38BDF8),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        ElevatedButton(
+                          onPressed: _startGame,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFFF5E00),
+                            foregroundColor: Colors.black,
+                            padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 11),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: const BorderSide(color: Colors.white, width: 3),
+                            ),
+                          ),
+                          child: const Text(
+                            'JOUER (105 - 103)',
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
+                  ),
+                  // Roster NEW SCHOOL
+                  Expanded(
+                    flex: 3,
+                    child: _buildRosterColumn(
+                      title: 'NEW SCHOOL (IA)',
+                      roster: newSchoolRoster,
+                      selected: _selectedNewIdx,
+                      accent: const Color(0xFF38BDF8),
+                      onSelect: (i) => setState(() => _selectedNewIdx = i),
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                onPressed: _startGame,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF5E00),
-                  foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(horizontal: 42, vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: Colors.white, width: 3),
-                  ),
-                ),
-                child: const Text(
-                  'JOUER (105 - 103)',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -919,49 +1010,66 @@ class _GameScreenState extends State<GameScreen>
     required Color accent,
     required ValueChanged<int> onSelect,
   }) {
-    return Column(
-      children: [
-        Text(title, style: TextStyle(color: accent, fontWeight: FontWeight.w900, fontSize: 14)),
-        const SizedBox(height: 8),
-        ...List.generate(roster.length, (i) {
-          final p = roster[i];
-          final isSel = i == selected;
-          return GestureDetector(
-            onTap: () => onSelect(i),
-            child: Container(
-              width: 220,
-              margin: const EdgeInsets.symmetric(vertical: 4),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: isSel ? accent : Colors.black.withOpacity(0.65),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.white, width: isSel ? 3 : 1.5),
-              ),
-              child: Row(
-                children: [
-                  Text(
-                    '#${p.number}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w900,
-                      color: isSel ? Colors.black : accent,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      p.name,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: isSel ? Colors.black : Colors.white,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            title,
+            style: TextStyle(color: accent, fontWeight: FontWeight.w900, fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          ...List.generate(roster.length, (i) {
+            final p = roster[i];
+            final isSel = i == selected;
+            return GestureDetector(
+              onTap: () => onSelect(i),
+              child: Container(
+                margin: const EdgeInsets.symmetric(vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(
+                  color: isSel ? accent : Colors.black.withOpacity(0.65),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.white, width: isSel ? 2.5 : 1.2),
+                ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 28,
+                      height: 32,
+                      child: Image.asset(
+                        p.assetPath,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => Text(
+                          '#${p.number}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                            color: isSel ? Colors.black : accent,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        p.name,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: isSel ? Colors.black : Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          );
-        }),
-      ],
+            );
+          }),
+        ],
+      ),
     );
   }
 
@@ -969,7 +1077,7 @@ class _GameScreenState extends State<GameScreen>
     final won = _scoreOld > _scoreNew;
     final draw = _scoreOld == _scoreNew;
     return Container(
-      color: Colors.black.withOpacity(0.8),
+      color: Colors.black.withOpacity(0.84),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -977,7 +1085,7 @@ class _GameScreenState extends State<GameScreen>
             Text(
               draw ? 'ÉGALITÉ !' : (won ? 'OLD SCHOOL VAINQUEUR !' : 'NEW SCHOOL VAINQUEUR !'),
               style: TextStyle(
-                fontSize: 32,
+                fontSize: 30,
                 fontWeight: FontWeight.w900,
                 color: won ? const Color(0xFFFFD166) : const Color(0xFF38BDF8),
               ),
@@ -1004,15 +1112,16 @@ class _GameScreenState extends State<GameScreen>
   }
 }
 
-// --- RENDU ANIME / COMICS (CUSTOM PAINTER) ---
+// --- RENDU ANIME / COMICS AVEC SPRITES ---
 
 class CourtPainter extends CustomPainter {
   final PlayerData p1, p2;
+  final ui.Image? p1Sprite, p2Sprite;
   final double p1X, p1Y, p1Z, p1Stun, p1Fire, p1AnimPhase;
   final double p2X, p2Y, p2Z, p2Stun, p2Fire, p2AnimPhase;
   final bool p1FacingRight, p2FacingRight;
   final double bX, bY, bZ;
-  final bool ballOnFire;
+  final bool ballInAir, ballOnFire, showScoreboard;
   final int scoreOld, scoreNew;
   final double timeLeft, crowdPulse, screenShake, shotCharge;
   final List<Particle> particles;
@@ -1022,6 +1131,8 @@ class CourtPainter extends CustomPainter {
   CourtPainter({
     required this.p1,
     required this.p2,
+    required this.p1Sprite,
+    required this.p2Sprite,
     required this.p1X,
     required this.p1Y,
     required this.p1Z,
@@ -1039,7 +1150,9 @@ class CourtPainter extends CustomPainter {
     required this.bX,
     required this.bY,
     required this.bZ,
+    required this.ballInAir,
     required this.ballOnFire,
+    required this.showScoreboard,
     required this.scoreOld,
     required this.scoreNew,
     required this.timeLeft,
@@ -1063,7 +1176,7 @@ class CourtPainter extends CustomPainter {
     }
     canvas.scale(sx, sy);
 
-    // 1. Tribunes sombres & foule animée
+    // 1. Tribunes & foule animée
     canvas.drawRect(const Rect.fromLTWH(0, 0, 1000, 210), Paint()..color = const Color(0xFF141422));
     for (int row = 0; row < 4; row++) {
       for (int i = 0; i < 36; i++) {
@@ -1074,31 +1187,41 @@ class CourtPainter extends CustomPainter {
             ? const Color(0xFF2D2B42)
             : (i % 5 == 0 ? const Color(0xFF3E3556) : const Color(0xFF222133));
         canvas.drawCircle(Offset(cx, cy), 9, Paint()..color = headColor);
-        canvas.drawOval(Rect.fromCenter(center: Offset(cx, cy + 16), width: 22, height: 18),
-            Paint()..color = headColor);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(cx, cy + 16), width: 22, height: 18),
+          Paint()..color = headColor,
+        );
       }
     }
 
-    // 2. Jumbotron central lumineux
-    final jRect = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(345, 18, 310, 74),
-      const Radius.circular(10),
-    );
-    canvas.drawRRect(jRect, Paint()..color = const Color(0xFF0A0A12));
-    canvas.drawRRect(
-      jRect,
-      Paint()
-        ..color = const Color(0xFFFFB703)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4,
-    );
-    _drawText(canvas, 'OLD', 385, 36, 13, const Color(0xFFFF5E00));
-    _drawText(canvas, '$scoreOld', 385, 62, 26, Colors.white);
-    _drawText(canvas, 'NEW', 615, 36, 13, const Color(0xFF38BDF8));
-    _drawText(canvas, '$scoreNew', 615, 62, 26, Colors.white);
-    final sec = timeLeft.ceil().toString().padLeft(2, '0');
-    _drawText(canvas, '00:$sec', 500, 54, 24,
-        timeLeft < 10 ? const Color(0xFFFF3B30) : const Color(0xFFFFD166));
+    // 2. Jumbotron central (masqué dans le menu pour éviter le chevauchement)
+    if (showScoreboard) {
+      final jRect = RRect.fromRectAndRadius(
+        const Rect.fromLTWH(345, 18, 310, 74),
+        const Radius.circular(10),
+      );
+      canvas.drawRRect(jRect, Paint()..color = const Color(0xFF0A0A12));
+      canvas.drawRRect(
+        jRect,
+        Paint()
+          ..color = const Color(0xFFFFB703)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4,
+      );
+      _drawText(canvas, 'OLD', 385, 36, 13, const Color(0xFFFF5E00));
+      _drawText(canvas, '$scoreOld', 385, 62, 26, Colors.white);
+      _drawText(canvas, 'NEW', 615, 36, 13, const Color(0xFF38BDF8));
+      _drawText(canvas, '$scoreNew', 615, 62, 26, Colors.white);
+      final sec = timeLeft.ceil().toString().padLeft(2, '0');
+      _drawText(
+        canvas,
+        '00:$sec',
+        500,
+        54,
+        24,
+        timeLeft < 10 ? const Color(0xFFFF3B30) : const Color(0xFFFFD166),
+      );
+    }
 
     // 3. Parquet bois doré
     final floorPaint = Paint()
@@ -1109,7 +1232,6 @@ class CourtPainter extends CustomPainter {
       ).createShader(const Rect.fromLTWH(0, 175, 1000, 345));
     canvas.drawRect(const Rect.fromLTWH(0, 175, 1000, 345), floorPaint);
 
-    // Lignes du terrain
     final lineP = Paint()
       ..color = Colors.white.withOpacity(0.9)
       ..style = PaintingStyle.stroke
@@ -1120,7 +1242,7 @@ class CourtPainter extends CustomPainter {
     canvas.drawRect(const Rect.fromLTWH(0, 260, 175, 170), lineP);
     canvas.drawRect(const Rect.fromLTWH(825, 260, 175, 170), lineP);
 
-    // 4. Paniers gauche & droit
+    // 4. Paniers
     _drawHoop(canvas, _GameScreenState.hoopLeftX, true);
     _drawHoop(canvas, _GameScreenState.hoopRightX, false);
 
@@ -1136,44 +1258,46 @@ class CourtPainter extends CustomPainter {
       );
     }
 
-    // 6. Joueurs (triés par Y pour la profondeur)
+    // 6. Joueurs (Vrais sprites PNG triés par profondeur Y)
     if (p1Y < p2Y) {
-      _drawPlayer(canvas, p1, p1X, p1Y, p1Z, p1FacingRight, p1Stun > 0, p1Fire >= 100, p1AnimPhase);
-      _drawPlayer(canvas, p2, p2X, p2Y, p2Z, p2FacingRight, p2Stun > 0, p2Fire >= 100, p2AnimPhase);
+      _drawPlayer(canvas, p1, p1Sprite, p1X, p1Y, p1Z, p1FacingRight, p1Stun > 0, p1Fire >= 100, p1AnimPhase);
+      _drawPlayer(canvas, p2, p2Sprite, p2X, p2Y, p2Z, p2FacingRight, p2Stun > 0, p2Fire >= 100, p2AnimPhase);
     } else {
-      _drawPlayer(canvas, p2, p2X, p2Y, p2Z, p2FacingRight, p2Stun > 0, p2Fire >= 100, p2AnimPhase);
-      _drawPlayer(canvas, p1, p1X, p1Y, p1Z, p1FacingRight, p1Stun > 0, p1Fire >= 100, p1AnimPhase);
+      _drawPlayer(canvas, p2, p2Sprite, p2X, p2Y, p2Z, p2FacingRight, p2Stun > 0, p2Fire >= 100, p2AnimPhase);
+      _drawPlayer(canvas, p1, p1Sprite, p1X, p1Y, p1Z, p1FacingRight, p1Stun > 0, p1Fire >= 100, p1AnimPhase);
     }
 
-    // 7. Ballon (contours comics)
+    // 7. Ballon (plus gros et visible en l'air)
     canvas.drawOval(
       Rect.fromCenter(center: Offset(bX, bY + 6), width: 24, height: 10),
       Paint()..color = Colors.black.withOpacity(0.35),
     );
     final ballCenter = Offset(bX, bY - bZ);
     if (ballOnFire) {
-      canvas.drawCircle(ballCenter, 21, Paint()..color = const Color(0xFFFF5E00).withOpacity(0.55));
+      canvas.drawCircle(ballCenter, 22, Paint()..color = const Color(0xFFFF5E00).withOpacity(0.55));
     }
-    canvas.drawCircle(ballCenter, 13.5, Paint()..color = const Color(0xFFF26419));
+    canvas.drawCircle(ballCenter, ballInAir ? 15 : 13, Paint()..color = const Color(0xFFF26419));
     canvas.drawCircle(
       ballCenter,
-      13.5,
+      ballInAir ? 15 : 13,
       Paint()
         ..color = Colors.black
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3,
     );
 
-    // 8. Jauge de timing de tir au-dessus du joueur 1
+    // 8. Jauge de timing de tir
     if (shotCharge > 0) {
-      final bx = p1X - 38;
-      final by = p1Y - p1Z - 140;
-      canvas.drawRect(Rect.fromLTWH(bx, by, 76, 12), Paint()..color = Colors.black);
-      canvas.drawRect(Rect.fromLTWH(bx + 48, by, 18, 12), Paint()..color = const Color(0xFF4ADE80));
-      canvas.drawRect(Rect.fromLTWH(bx, by, 76 * shotCharge, 12),
-          Paint()..color = shotCharge > 0.65 && shotCharge < 0.88 ? Colors.yellow : Colors.orange);
+      final bx = p1X - 42;
+      final by = p1Y - p1Z - 175;
+      canvas.drawRect(Rect.fromLTWH(bx, by, 84, 13), Paint()..color = Colors.black);
+      canvas.drawRect(Rect.fromLTWH(bx + 54, by, 18, 13), Paint()..color = const Color(0xFF4ADE80));
       canvas.drawRect(
-        Rect.fromLTWH(bx, by, 76, 12),
+        Rect.fromLTWH(bx, by, 84 * shotCharge, 13),
+        Paint()..color = shotCharge > 0.65 && shotCharge < 0.88 ? Colors.yellow : Colors.orange,
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(bx, by, 84, 13),
         Paint()
           ..color = Colors.white
           ..style = PaintingStyle.stroke
@@ -1181,7 +1305,7 @@ class CourtPainter extends CustomPainter {
       );
     }
 
-    // 9. Particules (poussière, feu)
+    // 9. Particules
     for (final p in particles) {
       final alpha = (p.life / p.maxLife).clamp(0.0, 1.0);
       canvas.drawCircle(
@@ -1191,9 +1315,9 @@ class CourtPainter extends CustomPainter {
       );
     }
 
-    // 10. Callouts style comics
+    // 10. Callouts comics
     for (final c in callouts) {
-      _drawText(canvas, c.text, c.x, c.y, 22, c.color);
+      _drawText(canvas, c.text, c.x, c.y, 24, c.color);
     }
 
     canvas.restore();
@@ -1206,16 +1330,13 @@ class CourtPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 4;
 
-    // Poteau
     canvas.drawRect(Rect.fromLTWH(postX - 7, 150, 14, 175), Paint()..color = const Color(0xFF2B2D42));
     canvas.drawRect(Rect.fromLTWH(postX - 7, 150, 14, 175), outline);
 
-    // Panneau
     final boardX = isLeft ? x - 20 : x + 10;
     canvas.drawRect(Rect.fromLTWH(boardX, 125, 10, 82), Paint()..color = Colors.white);
     canvas.drawRect(Rect.fromLTWH(boardX, 125, 10, 82), outline);
 
-    // Cercle & filet
     canvas.drawRect(
       Rect.fromCenter(center: Offset(x, _GameScreenState.hoopY), width: 38, height: 7),
       Paint()..color = const Color(0xFFFF4D00),
@@ -1237,6 +1358,7 @@ class CourtPainter extends CustomPainter {
   void _drawPlayer(
     Canvas canvas,
     PlayerData data,
+    ui.Image? sprite,
     double x,
     double y,
     double z,
@@ -1246,64 +1368,50 @@ class CourtPainter extends CustomPainter {
     double phase,
   ) {
     final s = data.heightScale;
-    final outline = Paint()
-      ..color = Colors.black
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.5;
 
     // Ombre au sol
     canvas.drawOval(
-      Rect.fromCenter(center: Offset(x, y + 6), width: 52 * s, height: 18),
-      Paint()..color = Colors.black.withOpacity(0.35),
+      Rect.fromCenter(center: Offset(x, y + 6), width: 68 * s, height: 22),
+      Paint()..color = Colors.black.withOpacity(0.38),
     );
 
     canvas.save();
     canvas.translate(x, y - z);
-    if (stunned) canvas.rotate(0.42);
 
-    // Aura ON FIRE
+    // Aura ON FIRE sous le joueur
     if (onFire) {
       canvas.drawOval(
-        Rect.fromCenter(center: Offset(0, -55 * s), width: 66 * s, height: 112 * s),
-        Paint()..color = const Color(0xFFFF5E00).withOpacity(0.28),
+        Rect.fromCenter(center: Offset(0, -70 * s), width: 88 * s, height: 148 * s),
+        Paint()..color = const Color(0xFFFF5E00).withOpacity(0.30),
       );
     }
 
-    final swing = sin(phase) * 14;
-    // Jambes
-    canvas.drawLine(Offset(-10, -28 * s), Offset(-10 - swing, 0),
-        Paint()..color = data.skinColor..strokeWidth = 11..strokeCap = StrokeCap.round);
-    canvas.drawLine(Offset(10, -28 * s), Offset(10 + swing, 0),
-        Paint()..color = data.skinColor..strokeWidth = 11..strokeCap = StrokeCap.round);
+    if (stunned) canvas.rotate(0.38);
 
-    // Corps / Maillot (Cel-shading)
-    final torso = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset(0, -56 * s), width: 38 * s, height: 54 * s),
-      const Radius.circular(8),
-    );
-    canvas.drawRRect(torso, Paint()..color = data.jerseyColor);
-    canvas.drawRRect(torso, outline);
-    _drawText(canvas, data.number, 0, -56 * s, 18 * s,
-        data.jerseyColor.computeLuminance() > 0.6 ? Colors.black : Colors.white);
+    // Petit rebond dynamique pendant la course
+    final bob = sin(phase * 1.4).abs() * 6.0;
+    canvas.translate(0, -bob);
 
-    // Bras (envergure exagérée pour Wemby !)
-    final reach = 30.0 * s * data.armReachScale;
-    final dir = facingRight ? 1.0 : -1.0;
-    canvas.drawLine(
-      Offset(dir * 16 * s, -68 * s),
-      Offset(dir * (16 * s + reach), -52 * s + swing * 0.4),
-      Paint()..color = data.skinColor..strokeWidth = 10..strokeCap = StrokeCap.round,
-    );
+    if (sprite != null) {
+      final drawH = 152.0 * s;
+      final drawW = drawH * (sprite.width / sprite.height);
 
-    // Tête
-    final headCenter = Offset(0, -98 * s);
-    canvas.drawCircle(headCenter, 19 * s, Paint()..color = data.skinColor);
-    canvas.drawCircle(headCenter, 19 * s, outline);
+      if (!facingRight) {
+        canvas.scale(-1.0, 1.0);
+      }
 
-    // Yeux expressifs comics
-    final eyeX = headCenter.dx + (facingRight ? 6 : -6);
-    canvas.drawCircle(Offset(eyeX, headCenter.dy - 2), stunned ? 5.5 : 3.5, Paint()..color = Colors.white);
-    canvas.drawCircle(Offset(eyeX, headCenter.dy - 2), 1.8, Paint()..color = Colors.black);
+      final src = Rect.fromLTWH(0, 0, sprite.width.toDouble(), sprite.height.toDouble());
+      final dst = Rect.fromLTWH(-drawW / 2, -drawH + 10, drawW, drawH);
+      canvas.drawImageRect(sprite, src, dst, Paint()..filterQuality = FilterQuality.medium);
+    } else {
+      // Fallback si une image n'est pas encore uploadée
+      final r = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(0, -56 * s), width: 38 * s, height: 54 * s),
+        const Radius.circular(8),
+      );
+      canvas.drawRRect(r, Paint()..color = data.jerseyColor);
+      _drawText(canvas, data.number, 0, -56 * s, 18 * s, Colors.white);
+    }
 
     canvas.restore();
   }
