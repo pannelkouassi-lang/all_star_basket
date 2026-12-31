@@ -229,6 +229,7 @@ class _GameScreenState extends State<GameScreen>
   // Joueur 1 (Utilisateur - Old School)
   double _p1X = 290, _p1Y = 340, _p1Z = 0, _p1Vz = 0;
   bool _p1FacingRight = true;
+  bool _p1Moving = false;
   double _p1Stun = 0, _p1DribbleCd = 0, _p1AnimPhase = 0;
   double _p1Fire = 35.0;
   bool get _p1OnFire => _p1Fire >= 100.0;
@@ -236,6 +237,7 @@ class _GameScreenState extends State<GameScreen>
   // Joueur 2 (IA - New School)
   double _p2X = 680, _p2Y = 340, _p2Z = 0, _p2Vz = 0;
   bool _p2FacingRight = false;
+  bool _p2Moving = false;
   double _p2Stun = 0, _p2BlockCd = 0, _p2AnimPhase = 0;
   double _p2Fire = 20.0;
   bool get _p2OnFire => _p2Fire >= 100.0;
@@ -269,17 +271,28 @@ class _GameScreenState extends State<GameScreen>
   Future<void> _loadAllSprites() async {
     final all = [...oldSchoolRoster, ...newSchoolRoster];
     for (final p in all) {
-      try {
-        final data = await rootBundle.load(p.assetPath);
-        final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
-        final frame = await codec.getNextFrame();
-        if (mounted) {
-          setState(() {
-            _sprites[p.assetPath] = frame.image;
-          });
+      final candidates = [
+        p.assetPath,
+        p.assetPath.replaceFirstMapped(
+          RegExp(r'/([^/]+)$'),
+          (m) => '/${m.group(1)![0].toUpperCase()}${m.group(1)!.substring(1)}',
+        ),
+        '${p.assetPath}.png',
+      ];
+      for (final path in candidates) {
+        try {
+          final data = await rootBundle.load(path);
+          final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+          final frame = await codec.getNextFrame();
+          if (mounted) {
+            setState(() {
+              _sprites[p.assetPath] = frame.image;
+            });
+          }
+          break;
+        } catch (_) {
+          // Essaie le nom alternatif suivant
         }
-      } catch (_) {
-        // Ignore si une image manque encore
       }
     }
   }
@@ -302,12 +315,14 @@ class _GameScreenState extends State<GameScreen>
       _p1Vz = 0;
       _p1Stun = 0;
       _p1Fire = 40;
+      _p1Moving = false;
       _p2X = 680;
       _p2Y = 340;
       _p2Z = 0;
       _p2Vz = 0;
       _p2Stun = 0;
       _p2Fire = 25;
+      _p2Moving = false;
       _ballOwner = 1;
       _ballInShot = false;
       _isChargingShot = false;
@@ -345,6 +360,7 @@ class _GameScreenState extends State<GameScreen>
 
       // Mouvement Joueur 1
       final p1Data = oldSchoolRoster[_selectedOldIdx];
+      _p1Moving = false;
       if (_p1Stun <= 0 && !_isChargingShot) {
         final boost = _p1OnFire ? 1.28 : 1.0;
         final vx = _joyDelta.dx * p1Data.speed * boost;
@@ -353,7 +369,20 @@ class _GameScreenState extends State<GameScreen>
         _p1Y = (_p1Y + vy * dt).clamp(floorTop, floorBottom);
         if (vx.abs() > 8) _p1FacingRight = vx > 0;
         if (vx.abs() > 8 || vy.abs() > 8) {
-          _p1AnimPhase += dt * (11.0 * boost);
+          _p1Moving = true;
+          _p1AnimPhase += dt * (12.0 * boost);
+          if (_p1Z == 0 && _rng.nextDouble() < 0.35) {
+            _particles.add(Particle(
+              x: _p1X + (_p1FacingRight ? -16 : 16),
+              y: _p1Y + 4,
+              vx: -vx * 0.15 + (_rng.nextDouble() - 0.5) * 30,
+              vy: -12 - _rng.nextDouble() * 20,
+              life: 0.25 + _rng.nextDouble() * 0.15,
+              size: 7 + _rng.nextDouble() * 5,
+              color: Colors.white,
+              isSmoke: true,
+            ));
+          }
         }
       }
 
@@ -388,6 +417,7 @@ class _GameScreenState extends State<GameScreen>
 
   void _updateAI(double dt) {
     final p2Data = newSchoolRoster[_selectedNewIdx];
+    _p2Moving = false;
     if (_p2Stun > 0) return;
 
     double targetX = _p1X + 95;
@@ -424,10 +454,24 @@ class _GameScreenState extends State<GameScreen>
     final len = sqrt(dx * dx + dy * dy);
     if (len > 12) {
       final speed = p2Data.speed * 0.84 * (_p2OnFire ? 1.2 : 1.0);
-      _p2X = (_p2X + (dx / len) * speed * dt).clamp(115.0, courtW - 115.0);
+      final vx = (dx / len) * speed;
+      _p2X = (_p2X + vx * dt).clamp(115.0, courtW - 115.0);
       _p2Y = (_p2Y + (dy / len) * speed * 0.72 * dt).clamp(floorTop, floorBottom);
       _p2FacingRight = dx > 0;
-      _p2AnimPhase += dt * 9.5;
+      _p2Moving = true;
+      _p2AnimPhase += dt * 10.5;
+      if (_p2Z == 0 && _rng.nextDouble() < 0.25) {
+        _particles.add(Particle(
+          x: _p2X + (_p2FacingRight ? -16 : 16),
+          y: _p2Y + 4,
+          vx: -vx * 0.12 + (_rng.nextDouble() - 0.5) * 26,
+          vy: -10 - _rng.nextDouble() * 18,
+          life: 0.22 + _rng.nextDouble() * 0.14,
+          size: 6 + _rng.nextDouble() * 5,
+          color: Colors.white,
+          isSmoke: true,
+        ));
+      }
     }
   }
 
@@ -652,7 +696,6 @@ class _GameScreenState extends State<GameScreen>
     return Scaffold(
       body: Stack(
         children: [
-          // Terrain & Jeu
           Positioned.fill(
             child: CustomPaint(
               painter: CourtPainter(
@@ -664,6 +707,7 @@ class _GameScreenState extends State<GameScreen>
                 p1Y: _p1Y,
                 p1Z: _p1Z,
                 p1FacingRight: _p1FacingRight,
+                p1Moving: _p1Moving,
                 p1Stun: _p1Stun,
                 p1Fire: _p1Fire,
                 p1AnimPhase: _p1AnimPhase,
@@ -671,6 +715,7 @@ class _GameScreenState extends State<GameScreen>
                 p2Y: _p2Y,
                 p2Z: _p2Z,
                 p2FacingRight: _p2FacingRight,
+                p2Moving: _p2Moving,
                 p2Stun: _p2Stun,
                 p2Fire: _p2Fire,
                 p2AnimPhase: _p2AnimPhase,
@@ -693,7 +738,6 @@ class _GameScreenState extends State<GameScreen>
             ),
           ),
 
-          // HUD & Contrôles tactiles en jeu
           if (_state == GameState.playing) ...[
             Positioned(
               left: 16,
@@ -780,10 +824,7 @@ class _GameScreenState extends State<GameScreen>
             ),
           ],
 
-          // Menu de sélection avec VRAIES ILLUSTRATIONS (corrigé sans chevauchement)
           if (_state == GameState.menu) _buildMenuOverlay(),
-
-          // Fin de match
           if (_state == GameState.gameover) _buildGameOverOverlay(),
         ],
       ),
@@ -897,7 +938,6 @@ class _GameScreenState extends State<GameScreen>
             Expanded(
               child: Row(
                 children: [
-                  // Roster OLD SCHOOL
                   Expanded(
                     flex: 3,
                     child: _buildRosterColumn(
@@ -908,7 +948,6 @@ class _GameScreenState extends State<GameScreen>
                       onSelect: (i) => setState(() => _selectedOldIdx = i),
                     ),
                   ),
-                  // Aperçu face-à-face des deux joueurs
                   Expanded(
                     flex: 4,
                     child: Column(
@@ -983,7 +1022,6 @@ class _GameScreenState extends State<GameScreen>
                       ],
                     ),
                   ),
-                  // Roster NEW SCHOOL
                   Expanded(
                     flex: 3,
                     child: _buildRosterColumn(
@@ -1112,14 +1150,14 @@ class _GameScreenState extends State<GameScreen>
   }
 }
 
-// --- RENDU ANIME / COMICS AVEC SPRITES ---
+// --- RENDU ANIME / COMICS AVEC ANIMATIONS DE COURSE ---
 
 class CourtPainter extends CustomPainter {
   final PlayerData p1, p2;
   final ui.Image? p1Sprite, p2Sprite;
   final double p1X, p1Y, p1Z, p1Stun, p1Fire, p1AnimPhase;
   final double p2X, p2Y, p2Z, p2Stun, p2Fire, p2AnimPhase;
-  final bool p1FacingRight, p2FacingRight;
+  final bool p1FacingRight, p2FacingRight, p1Moving, p2Moving;
   final double bX, bY, bZ;
   final bool ballInAir, ballOnFire, showScoreboard;
   final int scoreOld, scoreNew;
@@ -1137,6 +1175,7 @@ class CourtPainter extends CustomPainter {
     required this.p1Y,
     required this.p1Z,
     required this.p1FacingRight,
+    required this.p1Moving,
     required this.p1Stun,
     required this.p1Fire,
     required this.p1AnimPhase,
@@ -1144,6 +1183,7 @@ class CourtPainter extends CustomPainter {
     required this.p2Y,
     required this.p2Z,
     required this.p2FacingRight,
+    required this.p2Moving,
     required this.p2Stun,
     required this.p2Fire,
     required this.p2AnimPhase,
@@ -1194,7 +1234,7 @@ class CourtPainter extends CustomPainter {
       }
     }
 
-    // 2. Jumbotron central (masqué dans le menu pour éviter le chevauchement)
+    // 2. Jumbotron central
     if (showScoreboard) {
       final jRect = RRect.fromRectAndRadius(
         const Rect.fromLTWH(345, 18, 310, 74),
@@ -1246,7 +1286,17 @@ class CourtPainter extends CustomPainter {
     _drawHoop(canvas, _GameScreenState.hoopLeftX, true);
     _drawHoop(canvas, _GameScreenState.hoopRightX, false);
 
-    // 5. Traînée du ballon
+    // 5. Particules de poussière sous les joueurs
+    for (final p in particles.where((pt) => pt.isSmoke)) {
+      final alpha = (p.life / p.maxLife).clamp(0.0, 1.0);
+      canvas.drawCircle(
+        Offset(p.x, p.y),
+        p.size * (1.4 - alpha * 0.4),
+        Paint()..color = p.color.withOpacity(alpha * 0.55),
+      );
+    }
+
+    // 6. Traînée du ballon
     for (int i = 0; i < ballTrail.length; i++) {
       final t = (i + 1) / ballTrail.length;
       canvas.drawCircle(
@@ -1258,16 +1308,16 @@ class CourtPainter extends CustomPainter {
       );
     }
 
-    // 6. Joueurs (Vrais sprites PNG triés par profondeur Y)
+    // 7. Joueurs (Vrais sprites PNG triés par profondeur Y)
     if (p1Y < p2Y) {
-      _drawPlayer(canvas, p1, p1Sprite, p1X, p1Y, p1Z, p1FacingRight, p1Stun > 0, p1Fire >= 100, p1AnimPhase);
-      _drawPlayer(canvas, p2, p2Sprite, p2X, p2Y, p2Z, p2FacingRight, p2Stun > 0, p2Fire >= 100, p2AnimPhase);
+      _drawPlayer(canvas, p1, p1Sprite, p1X, p1Y, p1Z, p1FacingRight, p1Moving, p1Stun > 0, p1Fire >= 100, p1AnimPhase);
+      _drawPlayer(canvas, p2, p2Sprite, p2X, p2Y, p2Z, p2FacingRight, p2Moving, p2Stun > 0, p2Fire >= 100, p2AnimPhase);
     } else {
-      _drawPlayer(canvas, p2, p2Sprite, p2X, p2Y, p2Z, p2FacingRight, p2Stun > 0, p2Fire >= 100, p2AnimPhase);
-      _drawPlayer(canvas, p1, p1Sprite, p1X, p1Y, p1Z, p1FacingRight, p1Stun > 0, p1Fire >= 100, p1AnimPhase);
+      _drawPlayer(canvas, p2, p2Sprite, p2X, p2Y, p2Z, p2FacingRight, p2Moving, p2Stun > 0, p2Fire >= 100, p2AnimPhase);
+      _drawPlayer(canvas, p1, p1Sprite, p1X, p1Y, p1Z, p1FacingRight, p1Moving, p1Stun > 0, p1Fire >= 100, p1AnimPhase);
     }
 
-    // 7. Ballon (plus gros et visible en l'air)
+    // 8. Ballon
     canvas.drawOval(
       Rect.fromCenter(center: Offset(bX, bY + 6), width: 24, height: 10),
       Paint()..color = Colors.black.withOpacity(0.35),
@@ -1286,7 +1336,7 @@ class CourtPainter extends CustomPainter {
         ..strokeWidth = 3,
     );
 
-    // 8. Jauge de timing de tir
+    // 9. Jauge de timing de tir
     if (shotCharge > 0) {
       final bx = p1X - 42;
       final by = p1Y - p1Z - 175;
@@ -1305,17 +1355,17 @@ class CourtPainter extends CustomPainter {
       );
     }
 
-    // 9. Particules
-    for (final p in particles) {
+    // 10. Étincelles & flammes
+    for (final p in particles.where((pt) => !pt.isSmoke)) {
       final alpha = (p.life / p.maxLife).clamp(0.0, 1.0);
       canvas.drawCircle(
         Offset(p.x, p.y),
-        p.size * (p.isSmoke ? (1.4 - alpha * 0.4) : alpha),
-        Paint()..color = p.color.withOpacity(alpha * (p.isSmoke ? 0.65 : 0.9)),
+        p.size * alpha,
+        Paint()..color = p.color.withOpacity(alpha * 0.9),
       );
     }
 
-    // 10. Callouts comics
+    // 11. Callouts comics
     for (final c in callouts) {
       _drawText(canvas, c.text, c.x, c.y, 24, c.color);
     }
@@ -1363,16 +1413,22 @@ class CourtPainter extends CustomPainter {
     double y,
     double z,
     bool facingRight,
+    bool moving,
     bool stunned,
     bool onFire,
     double phase,
   ) {
     final s = data.heightScale;
 
-    // Ombre au sol
+    // Ombre dynamique au sol
+    final shadowScale = (1.0 - (z / 260.0)).clamp(0.45, 1.0);
     canvas.drawOval(
-      Rect.fromCenter(center: Offset(x, y + 6), width: 68 * s, height: 22),
-      Paint()..color = Colors.black.withOpacity(0.38),
+      Rect.fromCenter(
+        center: Offset(x, y + 6),
+        width: 68 * s * shadowScale,
+        height: 22 * shadowScale,
+      ),
+      Paint()..color = Colors.black.withOpacity(0.38 * shadowScale),
     );
 
     canvas.save();
@@ -1386,11 +1442,24 @@ class CourtPainter extends CustomPainter {
       );
     }
 
-    if (stunned) canvas.rotate(0.38);
+    // Inclinaison dynamique de course / saut / ankle-breaker
+    if (stunned) {
+      canvas.rotate(0.38);
+    } else if (z > 5) {
+      canvas.rotate(facingRight ? 0.14 : -0.14);
+    } else if (moving) {
+      final runTilt = sin(phase * 1.6) * 0.08 + (facingRight ? 0.08 : -0.08);
+      canvas.rotate(runTilt);
+    }
 
-    // Petit rebond dynamique pendant la course
-    final bob = sin(phase * 1.4).abs() * 6.0;
+    // Rebond + effet Squash & Stretch à chaque foulée
+    final stride = moving ? sin(phase * 2.2).abs() : 0.0;
+    final bob = stride * 12.0;
     canvas.translate(0, -bob);
+
+    final stretchY = z > 10 ? 1.08 : (moving ? (1.0 - stride * 0.06 + (1 - stride) * 0.05) : 1.0);
+    final stretchX = 1.0 / stretchY;
+    canvas.scale(stretchX, stretchY);
 
     if (sprite != null) {
       final drawH = 152.0 * s;
@@ -1404,7 +1473,6 @@ class CourtPainter extends CustomPainter {
       final dst = Rect.fromLTWH(-drawW / 2, -drawH + 10, drawW, drawH);
       canvas.drawImageRect(sprite, src, dst, Paint()..filterQuality = FilterQuality.medium);
     } else {
-      // Fallback si une image n'est pas encore uploadée
       final r = RRect.fromRectAndRadius(
         Rect.fromCenter(center: Offset(0, -56 * s), width: 38 * s, height: 54 * s),
         const Radius.circular(8),
