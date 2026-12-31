@@ -1,40 +1,21 @@
-name: Build Android APK
+name: all_star_basket
+description: Jeu de basket arcade 2D Android (Old School vs New School)
+publish_to: 'none'
+version: 1.0.0+1
 
-on:
-  push:
-    branches: [ main ]
-  workflow_dispatch:
+environment:
+  sdk: '>=3.0.0 <4.0.0'
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
+dependencies:
+  flutter:
+    sdk: flutter
 
-    steps:
-      - name: Récupérer le code
-        uses: actions/checkout@v4
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
 
-      - name: Installer Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Installer Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: 'stable'
-
-      - name: Générer la structure Android manquante
-        run: flutter create --platforms=android --org com.allstar.basket .
-
-      - name: Installer les dépendances
-        run: flutter pub get
-
-      - name: Compiler l'APK Android (Debug)
-        run: flutter build apk --debug
-
-      - name: Mettre l'APK à disposition
-        uses: actions/upload-artifact@v4
-        with:
-          name: all-star-basket-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
